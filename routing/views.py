@@ -1,15 +1,21 @@
+from urllib.parse import urlencode
+
 from django.conf import settings
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .serializers import RouteRequestSerializer
-from .services.geocoder import geocode_us_location
-from .services.optimizer import plan_fuel_for_route
-from .services.osrm import fetch_driving_route
+from .services.geocoder import (
+    LocationNotFoundError,
+    OutsideUSBoundsError,
+    geocode_us_location,
+)
+from .services.optimizer import UnreachableRouteError, plan_fuel_for_route
+from .services.osrm import RoutingServiceError, fetch_driving_route
 
 
-def build_route_payload(start_query: str, finish_query: str) -> dict:
+def build_route_payload(start_query: str, finish_query: str, map_url: str | None = None) -> dict:
     start_pt = geocode_us_location(start_query)
     finish_pt = geocode_us_location(finish_query)
 
@@ -22,7 +28,7 @@ def build_route_payload(start_query: str, finish_query: str) -> dict:
         base_corridor_miles=settings.ROUTE_CORRIDOR_MILES,
     )
 
-    return {
+    payload = {
         "start": {
             "query": start_pt.query,
             "label": start_pt.label,
@@ -67,13 +73,34 @@ def build_route_payload(start_query: str, finish_query: str) -> dict:
         ],
     }
 
+    if map_url:
+        payload["map_url"] = map_url
+    return payload
+
 
 class RoutePlanAPIView(APIView):
-    def post(self, request):
-        serializer = RouteRequestSerializer(data=request.data)
+    def _handle(self, request, raw_data):
+        serializer = RouteRequestSerializer(data=raw_data)
         serializer.is_valid(raise_exception=True)
-        payload = build_route_payload(
-            serializer.validated_data["start"],
-            serializer.validated_data["finish"],
-        )
+
+        start = serializer.validated_data["start"]
+        finish = serializer.validated_data["finish"]
+        map_qs = urlencode({"start": start, "finish": finish})
+        map_url = request.build_absolute_uri(f"/map/?{map_qs}")
+
+        try:
+            payload = build_route_payload(start, finish, map_url=map_url)
+        except (LocationNotFoundError, OutsideUSBoundsError) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except UnreachableRouteError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        except RoutingServiceError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
         return Response(payload, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        return self._handle(request, request.data)
+
+    def get(self, request):
+        return self._handle(request, request.query_params)
