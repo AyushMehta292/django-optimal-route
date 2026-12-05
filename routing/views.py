@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.views.generic import TemplateView
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -104,3 +105,13 @@ class RoutePlanAPIView(APIView):
 
     def get(self, request):
         return self._handle(request, request.query_params)
+
+
+class MapView(TemplateView):
+    template_name = "routing/map.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["initial_start"] = self.request.GET.get("start", "").strip()
+        ctx["initial_finish"] = self.request.GET.get("finish", "").strip()
+        return ctx

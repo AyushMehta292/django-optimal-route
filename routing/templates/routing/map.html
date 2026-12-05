@@ -1,0 +1,89 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>US Optimal Fuel Route Planner</title>
+  <meta name="description" content="Calculate cost-optimal fuel stops along any US driving route.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="{% static 'routing/css/map.css' %}">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <header class="sidebar-header">
+        <h1>Fuel Route Planner</h1>
+        <p class="subtitle">500 mi tank range &middot; 10 MPG &middot; OPIS prices</p>
+      </header>
+
+      <form id="route-form" class="route-form">
+        <div class="field">
+          <label for="start-input">Start (USA)</label>
+          <input
+            id="start-input"
+            name="start"
+            type="text"
+            placeholder="e.g. New York, NY"
+            value="{{ initial_start }}"
+            required
+          >
+        </div>
+        <div class="field">
+          <label for="finish-input">Finish (USA)</label>
+          <input
+            id="finish-input"
+            name="finish"
+            type="text"
+            placeholder="e.g. Los Angeles, CA"
+            value="{{ initial_finish }}"
+            required
+          >
+        </div>
+        <button id="submit-btn" type="submit" class="btn-primary">Plan Route</button>
+      </form>
+
+      <div id="status-banner" class="status-banner hidden" role="alert"></div>
+
+      <section id="summary-section" class="summary-section hidden" aria-label="Trip summary">
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="stat-label">Distance</span>
+            <span id="stat-distance" class="stat-value mono">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Total Fuel Cost</span>
+            <span id="stat-cost" class="stat-value mono accent">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Total Gallons</span>
+            <span id="stat-gallons" class="stat-value mono">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Avg Price / Gal</span>
+            <span id="stat-avg-price" class="stat-value mono">—</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="stops-section" class="stops-section hidden" aria-label="Fuel stops">
+        <div class="section-heading">
+          <h2>Fuel Stops</h2>
+          <span id="stops-count" class="count-tag mono">0</span>
+        </div>
+        <ol id="stops-list" class="stops-list"></ol>
+      </section>
+    </aside>
+
+    <main class="map-container">
+      <div id="map" aria-label="Interactive route map"></div>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="{% static 'routing/js/map.js' %}"></script>
+</body>
+</html>
