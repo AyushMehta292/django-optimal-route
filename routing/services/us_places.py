@@ -1,17 +1,33 @@
+import re
 from functools import lru_cache
 
 import pgeocode
 
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
+_PREFIX_SUBS = (
+    (re.compile(r"^st\.?\s+"), "saint "),
+    (re.compile(r"^mt\.?\s+"), "mount "),
+    (re.compile(r"^ft\.?\s+"), "fort "),
+)
+
+
+def normalize_city_key(city: str) -> str:
+    """Collapse punctuation, hyphens, and whitespace so variants like 'Winston Salem' and 'De Forest' match."""
+    cleaned = city.strip().lower()
+    for pattern, repl in _PREFIX_SUBS:
+        cleaned = pattern.sub(repl, cleaned)
+    return _NON_ALNUM_RE.sub("", cleaned)
+
 
 @lru_cache(maxsize=1)
 def get_us_city_coords() -> dict[tuple[str, str], tuple[float, float]]:
-    """Build an offline (city_lower, state_upper) -> (lat, lon) lookup from GeoNames US postal data."""
+    """Build an offline (normalized_city, state_upper) -> (lat, lon) lookup from GeoNames US postal data."""
     nomi = pgeocode.Nominatim("US")
     df = nomi._data[["place_name", "state_code", "latitude", "longitude"]].dropna()
 
     grouped = (
         df.assign(
-            city_key=df["place_name"].str.strip().str.lower(),
+            city_key=df["place_name"].map(normalize_city_key),
             state_key=df["state_code"].str.strip().str.upper(),
         )
         .groupby(["city_key", "state_key"], as_index=False)[["latitude", "longitude"]]
@@ -37,4 +53,4 @@ def get_us_zip_coords() -> dict[str, tuple[float, float]]:
 
 def lookup_city_coords(city: str, state: str) -> tuple[float, float] | None:
     index = get_us_city_coords()
-    return index.get((city.strip().lower(), state.strip().upper()))
+    return index.get((normalize_city_key(city), state.strip().upper()))
