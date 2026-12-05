@@ -17,6 +17,14 @@
   const stopsSection = document.getElementById("stops-section");
   const stopsList = document.getElementById("stops-list");
 
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
   function showError(message) {
     statusBanner.textContent = message;
     statusBanner.classList.remove("hidden");
@@ -25,6 +33,16 @@
   function clearError() {
     statusBanner.textContent = "";
     statusBanner.classList.add("hidden");
+  }
+
+  function makeStopIcon(num) {
+    return L.divIcon({
+      className: "",
+      html: `<div class="fuel-pin">${num}</div>`,
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+      popupAnchor: [0, -12],
+    });
   }
 
   function renderRoute(data) {
@@ -36,55 +54,58 @@
     }).addTo(routeLayer);
 
     L.circleMarker([data.start.latitude, data.start.longitude], {
-      radius: 7,
+      radius: 8,
       fillColor: "#15803d",
       color: "#ffffff",
-      weight: 2,
+      weight: 2.5,
       fillOpacity: 1,
     })
-      .bindPopup(`<strong>Start</strong><br>${data.start.label}`)
+      .bindPopup(`<strong>Start</strong><br>${escapeHtml(data.start.label)}`)
       .addTo(routeLayer);
 
     L.circleMarker([data.finish.latitude, data.finish.longitude], {
-      radius: 7,
+      radius: 8,
       fillColor: "#b91c1c",
       color: "#ffffff",
-      weight: 2,
+      weight: 2.5,
       fillOpacity: 1,
     })
-      .bindPopup(`<strong>Finish</strong><br>${data.finish.label}`)
+      .bindPopup(`<strong>Finish</strong><br>${escapeHtml(data.finish.label)}`)
       .addTo(routeLayer);
 
     data.fuel_stops.forEach((stop, idx) => {
-      const marker = L.circleMarker([stop.latitude, stop.longitude], {
-        radius: 7,
-        fillColor: "#d97706",
-        color: "#ffffff",
-        weight: 2,
-        fillOpacity: 1,
+      const stopNum = idx + 1;
+      const popupHtml =
+        `<strong>#${stopNum} ${escapeHtml(stop.name)}</strong><br>` +
+        `${escapeHtml(stop.address)}<br>` +
+        `${escapeHtml(stop.city)}, ${escapeHtml(stop.state)} (Mile ${stop.mile_marker.toFixed(1)})<br>` +
+        `Price: <strong>$${stop.retail_price.toFixed(3)}/gal</strong><br>` +
+        `Fill: ${stop.gallons_to_fill.toFixed(2)} gal &middot; <strong>$${stop.cost_usd.toFixed(2)}</strong>`;
+
+      const marker = L.marker([stop.latitude, stop.longitude], {
+        icon: makeStopIcon(stopNum),
       })
-        .bindPopup(
-          `<strong>#${idx + 1} ${stop.name}</strong><br>` +
-          `${stop.city}, ${stop.state}<br>` +
-          `Price: $${stop.retail_price.toFixed(3)}/gal<br>` +
-          `Fill: ${stop.gallons_to_fill.toFixed(2)} gal ($${stop.cost_usd.toFixed(2)})`
-        )
+        .bindPopup(popupHtml)
         .addTo(routeLayer);
 
       const li = document.createElement("li");
       li.className = "stop-card";
       li.innerHTML = `
         <div class="stop-top">
-          <span class="stop-name">${idx + 1}. ${stop.name}</span>
+          <span class="stop-name">${stopNum}. ${escapeHtml(stop.name)}</span>
           <span class="stop-price mono">$${stop.retail_price.toFixed(3)}/gal</span>
         </div>
-        <div class="stop-meta">${stop.city}, ${stop.state} &middot; Mile ${stop.mile_marker.toFixed(1)}</div>
+        <div class="stop-meta">${escapeHtml(stop.city)}, ${escapeHtml(stop.state)} &middot; Mile ${stop.mile_marker.toFixed(1)}</div>
         <div class="stop-fill mono">${stop.gallons_to_fill.toFixed(2)} gal &middot; $${stop.cost_usd.toFixed(2)}</div>
       `;
+
       li.addEventListener("click", () => {
-        map.setView([stop.latitude, stop.longitude], Math.max(map.getZoom(), 9));
+        stopsList.querySelectorAll(".stop-card.active").forEach((el) => el.classList.remove("active"));
+        li.classList.add("active");
+        map.setView([stop.latitude, stop.longitude], Math.max(map.getZoom(), 8));
         marker.openPopup();
       });
+
       stopsList.appendChild(li);
     });
 
@@ -129,19 +150,31 @@
     }
   }
 
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const start = startInput.value.trim();
-    const finish = finishInput.value.trim();
-    if (!start || !finish) return;
-
+  function runRoute(start, finish) {
     const url = new URL(window.location.href);
     url.pathname = "/map/";
     url.searchParams.set("start", start);
     url.searchParams.set("finish", finish);
     window.history.replaceState({}, "", url);
-
     fetchAndRender(start, finish);
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const start = startInput.value.trim();
+    const finish = finishInput.value.trim();
+    if (!start || !finish) return;
+    runRoute(start, finish);
+  });
+
+  document.querySelectorAll(".preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const start = btn.dataset.start;
+      const finish = btn.dataset.finish;
+      startInput.value = start;
+      finishInput.value = finish;
+      runRoute(start, finish);
+    });
   });
 
   if (startInput.value.trim() && finishInput.value.trim()) {
