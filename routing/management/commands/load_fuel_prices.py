@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from routing.models import FuelStation
+from routing.services.us_places import lookup_city_coords
 
 US_STATES = frozenset({
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA",
@@ -79,7 +80,14 @@ class Command(BaseCommand):
             raise CommandError(f"CSV file not found: {csv_path}")
 
         records, skipped = parse_fuel_csv(csv_path)
-        stations = [FuelStation(**rec) for rec in records]
+        geocoded = 0
+        stations = []
+        for rec in records:
+            coords = lookup_city_coords(rec["city"], rec["state"])
+            if coords is not None:
+                rec["latitude"], rec["longitude"] = coords
+                geocoded += 1
+            stations.append(FuelStation(**rec))
 
         with transaction.atomic():
             FuelStation.objects.bulk_create(
@@ -87,11 +95,15 @@ class Command(BaseCommand):
                 batch_size=500,
                 update_conflicts=True,
                 unique_fields=["opis_id"],
-                update_fields=["name", "address", "city", "state", "rack_id", "retail_price"],
+                update_fields=[
+                    "name", "address", "city", "state",
+                    "rack_id", "retail_price", "latitude", "longitude",
+                ],
             )
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Loaded {len(stations)} US fuel stations (skipped {skipped} non-US/invalid rows)."
+                f"Loaded {len(stations)} US fuel stations "
+                f"({geocoded} geocoded, {len(stations) - geocoded} unmatched, {skipped} skipped)."
             )
         )
