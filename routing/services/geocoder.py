@@ -36,6 +36,25 @@ class LocationNotFoundError(Exception):
     pass
 
 
+class OutsideUSBoundsError(Exception):
+    pass
+
+
+# (min_lat, max_lat, min_lon, max_lon) for CONUS, Alaska, and Hawaii
+US_BOUNDING_BOXES = (
+    (24.396308, 49.384358, -125.0, -66.93457),
+    (51.2, 71.5, -179.2, -129.9),
+    (18.9, 22.3, -160.3, -154.8),
+)
+
+
+def is_within_us_bounds(lat: float, lon: float) -> bool:
+    return any(
+        min_lat <= lat <= max_lat and min_lon <= lon <= max_lon
+        for min_lat, max_lat, min_lon, max_lon in US_BOUNDING_BOXES
+    )
+
+
 @dataclass(frozen=True)
 class GeoPoint:
     query: str
@@ -149,6 +168,8 @@ def geocode_us_location(location: str) -> GeoPoint:
     for resolver in (_try_parse_coords, _try_local_zip, _try_local_city):
         point = resolver(raw)
         if point is not None:
+            if not is_within_us_bounds(point.latitude, point.longitude):
+                raise OutsideUSBoundsError(f"Location '{raw}' is outside the United States.")
             return point
 
     cache_key = f"geocode:{hashlib.sha256(raw.lower().encode()).hexdigest()[:24]}"
@@ -159,6 +180,8 @@ def geocode_us_location(location: str) -> GeoPoint:
     point = _geocode_photon(raw) or _geocode_nominatim(raw)
     if point is None:
         raise LocationNotFoundError(f"Could not resolve US location: '{raw}'.")
+    if not is_within_us_bounds(point.latitude, point.longitude):
+        raise OutsideUSBoundsError(f"Location '{raw}' is outside the United States.")
 
     cache.set(cache_key, point)
     return point
